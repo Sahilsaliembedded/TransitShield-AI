@@ -1,0 +1,263 @@
+
+require("dotenv").config();
+
+const express = require("express");
+const cors = require("cors");
+const path = require("path");
+
+const {
+  initializeApp,
+  getApps,
+
+const serviceAccount = JSON.parse(
+  Buffer.from(
+    process.env.FIREBASE_SERVICE_ACCOUNT_BASE64,
+    "base64"
+  ).toString("utf8")
+);
+
+if (getApps().length === 0) {
+  initializeApp({
+    credential: cert(serviceAccount),
+    projectId: process.env.FIREBASE_PROJECT_ID,
+  });
+}
+
+const db = getFirestore();
+  const app = express();
+const PORT = process.env.PORT || 3000;
+const PROJECT_ID =
+  process.env.GCLOUD_PROJECT ||
+  process.env.FIREBASE_PROJECT_ID ||
+  "transitshield-ai";
+
+app.use(cors());
+app.use(express.json({ limit: "1mb" }));
+
+// ---------------- FIREBASE INITIALIZATION ----------------
+
+const {
+  initializeApp,
+  getApps,
+  cert,
+} = require("firebase-admin/app");
+
+const {
+  getFirestore,
+  FieldValue,
+} = require("firebase-admin/firestore");
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+const serviceAccount = JSON.parse(
+  Buffer.from(
+    process.env.FIREBASE_SERVICE_ACCOUNT_BASE64,
+    "base64"
+  ).toString("utf8")
+);
+
+if (getApps().length === 0) {
+  initializeApp({
+    credential: cert(serviceAccount),
+    projectId: process.env.FIREBASE_PROJECT_ID,
+  });
+}
+
+const db = getFirestore();
+
+  // ---------------- HEALTH CHECK ----------------
+
+app.get("/health", async (req, res) => {
+  try {
+    await db.collection(COLLECTION).limit(1).get();
+
+    res.json({
+      success: true,
+      status: "ok",
+      service: "TransitShield API",
+      projectId: PROJECT_ID,
+      databaseConnected: true,
+    });
+  } catch (error) {
+    console.error("Health check failed:", error.message);
+
+    res.status(503).json({
+      success: false,
+      status: "error",
+      projectId: PROJECT_ID,
+      databaseConnected: false,
+      error: error.message,
+    });
+  }
+});
+
+// ---------------- RECEIVE ESP32 DATA ----------------
+
+app.post("/api/sensor-data", async (req, res) => {
+  try {
+    const expectedKey = process.env.DEVICE_API_KEY;
+    const providedKey = req.get("x-device-key");
+
+    if (!expectedKey) {
+      return res.status(500).json({
+        success: false,
+        error: "DEVICE_API_KEY is missing from .env",
+      });
+    }
+
+    if (!providedKey || providedKey !== expectedKey) {
+      return res.status(401).json({
+        success: false,
+        error: "Invalid or missing device key",
+      });
+    }
+
+    const body = req.body || {};
+    const temperature = Number(body.temperature);
+
+    if (
+      body.temperature == null ||
+      !Number.isFinite(temperature)
+    ) {
+      return res.status(400).json({
+        success: false,
+        error: "Valid temperature is required",
+      });
+    }
+
+    const reading = {
+      shipmentId: body.shipmentId || "SHP-2026-9041",
+      deviceId: body.deviceId || "ESP32-01",
+      temperature,
+      humidity:
+        body.humidity == null
+          ? null
+          : Number(body.humidity),
+      shockDetected: body.shockDetected === true,
+      alertStatus: body.alertStatus || "NORMAL",
+      connectivity: "online",
+      source: "esp32_hardware",
+      receivedAt: FieldValue.serverTimestamp(),
+    };
+
+    if (body.shockMagnitude != null) {
+      reading.shockMagnitude = Number(body.shockMagnitude);
+    }
+
+    if (body.batteryPct != null) {
+      reading.batteryPct = Number(body.batteryPct);
+    }
+
+    if (body.latitude != null) {
+      reading.latitude = Number(body.latitude);
+    }
+
+    if (body.longitude != null) {
+      reading.longitude = Number(body.longitude);
+    }
+
+    if (body.deviceTimestamp != null) {
+      reading.deviceTimestamp = String(body.deviceTimestamp);
+    }
+
+    const document = await db
+      .collection(COLLECTION)
+      .add(reading);
+
+    console.log(
+      "Saved sensor reading:",
+      reading.deviceId,
+      reading.temperature,
+      "C",
+      document.id
+    );
+
+    res.status(201).json({
+      success: true,
+      message: "Sensor reading saved",
+      id: document.id,
+      deviceId: reading.deviceId,
+    });
+  } catch (error) {
+    console.error("Failed to save sensor reading:", error);
+
+    res.status(500).json({
+      success: false,
+      error: "Failed to save sensor reading",
+    });
+  }
+});
+
+// ---------------- GET SENSOR READINGS ----------------
+
+app.get("/api/sensor-readings", async (req, res) => {
+  try {
+    const snapshot = await db
+      .collection(COLLECTION)
+      .limit(1000)
+      .get();
+
+    let readings = snapshot.docs.map((document) => ({
+      id: document.id,
+      ...document.data(),
+    }));
+
+    const deviceId = req.query.deviceId;
+
+    if (deviceId) {
+      readings = readings.filter(
+        (item) => item.deviceId === deviceId
+      );
+    }
+
+    readings.sort((a, b) => getTime(b) - getTime(a));
+
+    const output = readings.map(serializeValue);
+
+    res.json({
+      success: true,
+      databaseConnected: true,
+      count: output.length,
+      latestReading: output[0] || null,
+      readings: output,
+    });
+  } catch (error) {
+    console.error("Failed to retrieve readings:", error);
+
+    res.status(500).json({
+      success: false,
+      databaseConnected: false,
+      error: "Failed to retrieve readings",
+    });
+  }
+});
+
+// ---------------- UNKNOWN ROUTES ----------------
+
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    error: "Route not found",
+    path: req.path,
+    availableRoutes: [
+      "GET /health",
+      "POST /api/sensor-data",
+      "GET /api/sensor-readings",
+    ],
+  });
+});
+
+// ---------------- START SERVER ----------------
+
+app.listen(PORT, "0.0.0.0", () => {
+  console.log("--------------------------------------");
+  console.log("TransitShield AI API is running");
+  console.log("Project:", PROJECT_ID);
+  console.log("Port:", PORT);
+  console.log(`Health: http://localhost:${PORT}/health`);
+  console.log(
+    `Readings: http://localhost:${PORT}/api/sensor-readings`
+  );
+  console.log("--------------------------------------");
+});
