@@ -1,223 +1,325 @@
-# TransitShield AI API
+# 🚚 TransitShield AI
+### Smart Pharmaceutical Cold-Chain Shipment Monitoring System
 
-The repository currently contains the Node.js API and its served dashboard. It
-does not contain ESP32/Arduino firmware. The API listens on port `3000` unless
-`PORT` is set and binds to `0.0.0.0` so a device on the same LAN can reach it.
-Firestore uses the existing named database
-`ai-studio-transitshieldais-10c5f209-5217-4e73-8375-555a52e78be7` and collection
-`sensor_readings`.
+**TransitShield AI** is an IoT-based smart pharmaceutical cold-chain monitoring system designed to monitor and track shipment conditions during transportation. It uses an ESP32 microcontroller and multiple sensors to collect environmental and physical movement data, helping identify conditions that may affect the quality and safety of pharmaceutical products.
 
-## Local setup
+The system monitors temperature, humidity, and shock conditions, with GPS-based location tracking included in the project scope. Sensor readings are transmitted to a Node.js backend and stored in Firebase Firestore for monitoring and analysis.
 
-Requirements: Node.js 22.x and npm. From the project directory in PowerShell:
+---
 
-```powershell
-npm install
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+## 📌 Table of Contents
+
+- [Introduction](#-introduction)
+- [Problem Statement](#-problem-statement)
+- [Proposed Solution](#-proposed-solution)
+- [Objectives](#-objectives)
+- [Key Features](#-key-features)
+- [System Architecture](#-system-architecture)
+- [Hardware Components](#-hardware-components)
+- [Software and Technologies](#-software-and-technologies)
+- [Working Principle](#-working-principle)
+- [Project Structure](#-project-structure)
+- [Implementation Status](#-implementation-status)
+- [Applications](#-applications)
+- [Advantages](#-advantages)
+- [Future Scope](#-future-scope)
+- [Getting Started](#-getting-started)
+- [Team Members](#-team-members)
+- [My Contributions](#-my-contributions)
+- [Acknowledgements](#-acknowledgements)
+
+---
+
+## 📖 Introduction
+
+Pharmaceutical products such as vaccines, medicines, and other temperature-sensitive medical supplies require controlled environmental conditions during storage and transportation.
+
+The cold chain is a temperature-controlled supply chain that maintains the required conditions from the manufacturing facility to the final destination.
+
+Traditional monitoring methods may not provide continuous visibility into shipment conditions. TransitShield AI aims to improve shipment monitoring using IoT technology by collecting sensor readings and sending them to a centralized system.
+
+The project focuses on monitoring environmental conditions, detecting physical shocks, and supporting shipment tracking.
+
+## ⚠️ Problem Statement
+
+During pharmaceutical transportation, several challenges can affect product quality:
+
+- **Temperature Variations:** Changes in temperature may damage sensitive pharmaceutical products.
+- **Humidity Changes:** Uncontrolled humidity can affect certain medicines and packaging.
+- **Physical Shocks:** Rough handling and vibrations may damage fragile shipments.
+- **Limited Monitoring:** Traditional methods may not provide continuous shipment-condition information.
+- **Connectivity Issues:** Network interruptions can affect real-time data transmission.
+
+## 💡 Proposed Solution
+
+TransitShield AI proposes an IoT-based monitoring device using an ESP32 and multiple sensors.
+
+The device collects temperature, humidity, and acceleration data from the shipment environment. The collected readings are transmitted to a backend server using HTTP communication and stored in Firebase Firestore.
+
+The system is designed to support condition monitoring, shock detection, shipment history, and GPS-based location tracking.
+
+## 🎯 Objectives
+
+1. To develop an IoT-based pharmaceutical shipment monitoring system.
+2. To monitor internal and external temperature conditions.
+3. To measure humidity during transportation.
+4. To detect physical shocks and vibrations.
+5. To transmit sensor data to a backend server.
+6. To store sensor readings in Firebase Firestore.
+7. To support GPS-based shipment location tracking.
+8. To provide a foundation for alerts and shipment-condition analysis.
+
+## 🚀 Key Features
+
+- **Temperature Monitoring:** Uses temperature sensors to monitor shipment conditions.
+- **Humidity Monitoring:** Measures surrounding humidity.
+- **Shock Detection:** Uses an accelerometer to identify physical shocks and vibrations.
+- **GPS Location Tracking:** Intended to provide shipment location information.
+- **Cloud Data Storage:** Uses Firebase Firestore to store sensor readings.
+- **Backend Communication:** Uses a Node.js and Express backend to receive sensor data.
+- **Shipment Monitoring:** Supports shipment identification and historical data tracking.
+- **Alert Support:** Designed to identify readings that exceed configured limits.
+- **Offline Data Logging:** Planned capability for storing readings locally and synchronizing them when connectivity returns.
+
+## 🏗️ System Architecture
+
+The project follows an IoT-based architecture consisting of four main layers:
+
+1. **Sensing Layer:** Sensors collect temperature, humidity, and acceleration data.
+2. **Processing Layer:** ESP32 processes sensor readings and prepares the data.
+3. **Communication Layer:** Sensor data is transmitted to the backend through HTTP.
+4. **Cloud and Monitoring Layer:** The backend stores readings in Firebase Firestore for further monitoring.
+
+### Data Flow
+
+```text
+       Temperature Sensors
+       (DHT22 / DS18B20)
+                |
+                |
+       MPU6050 Accelerometer
+                |
+                v
+          ESP32 DevKit
+        (Data Processing)
+                |
+                v
+         HTTP Communication
+                |
+                v
+       Node.js / Express API
+                |
+                v
+        Firebase Firestore
+                |
+                v
+       Monitoring Dashboard
 ```
 
-Edit `.env` and set `FIREBASE_PROJECT_ID` to the project ID belonging to the
-existing Firebase configuration. The backend supports Firebase Application
-Default Credentials (ADC); for local development, sign in with the Google Cloud
-CLI using `gcloud auth application-default login`, or set
-`GOOGLE_APPLICATION_CREDENTIALS` to the full path of a service-account JSON
-file stored outside this repository. The account needs Firestore access to the
-configured database.
+## 🔧 Hardware Components
 
-Alternatively, `FIREBASE_SERVICE_ACCOUNT_BASE64` may contain the Base64-encoded
-service-account JSON. Supply it only through a local ignored `.env` file or a
-deployment secret manager. Never commit it, put it in Arduino firmware, or
-include it in browser code.
+| Component | Purpose |
+|---|---|
+| ESP32 DevKit V1 | Main microcontroller |
+| DHT22 | Temperature and humidity monitoring |
+| DS18B20 | Internal temperature measurement |
+| MPU6050 | Shock and vibration detection |
+| DS3231 RTC | Real-time date and time |
+| GPS Module | Shipment location tracking |
+| Buzzer | Local alert indication |
+| MicroSD Module | Local data logging (planned) |
 
-Set `DEVICE_API_KEY` in `.env` to a long random secret before connecting a
-device. When set, the same key is required in the `x-device-key` header for
-both ingestion and reading requests. When unset, those API routes do not
-enforce key authentication; keep it set outside an isolated local test. The
-dashboard asks for the key at runtime and only keeps it in page memory. Do not
-use this shared-key dashboard model for a public multi-user deployment; add
-user authentication and authorization before exposing shipment records
-publicly.
+*Some components are part of the planned system and may require additional integration and testing.*
 
-If the dashboard reports that the API requires `DEVICE_API_KEY`, enter the
-configured key in its Device API key field; do not put the key in dashboard
-source code. If `/health` returns `503` with `Firestore is unavailable`, check
-the backend's Application Default Credentials or configured service-account
-credentials and Firestore access. A successful `/health` response is required
-to confirm the backend can currently read the configured Firestore database.
+## 💻 Software and Technologies
+
+| Technology | Purpose |
+|---|---|
+| Embedded C/C++ | ESP32 firmware development |
+| Arduino IDE | Programming and uploading firmware |
+| Node.js | Backend runtime |
+| Express.js | Backend API development |
+| Firebase Firestore | Cloud database |
+| HTML | Dashboard structure |
+| CSS | Dashboard styling |
+| JavaScript | Dashboard functionality |
+| Git and GitHub | Version control and project hosting |
+
+## ⚙️ Working Principle
+
+1. Sensors are connected to the ESP32 microcontroller.
+2. The sensors collect temperature, humidity, and acceleration readings.
+3. The ESP32 processes the collected sensor data.
+4. The system checks readings against configured threshold values.
+5. Sensor information is formatted into a JSON payload.
+6. The ESP32 sends the data to the Node.js backend through an HTTP POST request.
+7. The backend receives the data and stores it in Firebase Firestore.
+8. The stored information can be used for shipment monitoring and historical analysis.
+
+## 📁 Project Structure
+
+```text
+TransitShield-AI/
+│
+├── hardware/
+│   ├── TransitShield.ino
+│   └── README.md
+│
+├── backend/
+│   ├── server.js
+│   ├── package.json
+│   └── README.md
+│
+├── frontend/
+│   ├── index.html
+│   ├── style.css
+│   └── script.js
+│
+├── documentation/
+│   ├── project_report.pdf
+│   ├── system_architecture.png
+│   └── circuit_diagram.png
+│
+├── images/
+│   └── project_demo.png
+│
+├── .gitignore
+└── README.md
+```
+
+*This is the proposed repository structure. File names and folders should be adjusted to match the actual uploaded project files.*
+
+## 📊 Implementation Status
+
+| Module | Status |
+|---|---|
+| ESP32 sensor data collection | Tested |
+| HTTP communication with backend | Tested |
+| Node.js backend API | Tested |
+| Firebase Firestore data upload | Tested |
+| Dashboard data retrieval | Under validation |
+| GPS integration | Planned / under integration |
+| Offline logging and synchronization | Future development |
+
+## 🏥 Applications
+
+- Pharmaceutical transportation
+- Vaccine distribution
+- Medical supply-chain monitoring
+- Cold-storage transportation
+- Temperature-sensitive product logistics
+- Healthcare inventory transportation
+
+## ✅ Advantages
+
+- Continuous collection of shipment-condition data.
+- Monitoring of temperature and humidity.
+- Detection of physical shocks and vibrations.
+- Centralized sensor-data storage.
+- Supports shipment-condition history.
+- Expandable IoT architecture.
+- Potential to improve visibility during transportation.
+
+## 🔮 Future Scope
+
+- Complete GPS-based real-time shipment tracking.
+- Develop a fully integrated web dashboard.
+- Implement SMS, email, or mobile notifications.
+- Add offline data logging using a MicroSD card.
+- Implement automatic synchronization after network recovery.
+- Introduce AI-based anomaly detection.
+- Add shipment reports and data visualization.
+- Improve power efficiency for long-duration transportation.
+
+## 🛠️ Getting Started
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/Sahilsaliembedded/TransitShield-AI.git
+```
+
+### 2. Open the Project
+
+```bash
+cd TransitShield-AI
+```
+
+### 3. Set Up the Hardware
+
+- Connect the ESP32 DevKit V1.
+- Connect the required sensors.
+- Verify the power supply and wiring.
+- Open the firmware in Arduino IDE.
+- Select the correct ESP32 board and COM port.
+
+### 4. Set Up the Backend
+
+Navigate to the backend folder:
+
+```bash
+cd backend
+```
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Configure Firebase credentials securely using environment variables or a protected service-account file.
 
 Start the backend:
 
-```powershell
+```bash
 npm start
 ```
 
-Open the dashboard at <http://localhost:3000/>. Do not open the HTML as a
-`file://` page: the dashboard is served by Express so its API requests use the
-backend origin. Its API base URL defaults to the current origin; use
-`http://localhost:3000` for local development. When opening the dashboard on
-another device, browse to `http://<LAPTOP_LAN_IP>:3000/`; if the dashboard is
-hosted separately, set its API base URL to `http://<LAPTOP_LAN_IP>:3000` and
-add that dashboard's exact origin to `CORS_ORIGINS` in `.env`. CORS is disabled
-for cross-origin browser requests unless an origin is explicitly listed.
+### 5. Connect the ESP32
 
-The dashboard fetches recent Firestore API records first, refreshes every 30
-seconds without overlapping requests, and does not create simulated readings.
-It supports shipment/device filters, reports API connection and last successful
-update status, and flags sensor readings older than 60 seconds. If Firestore
-readback fails, it clearly labels the temporary memory fallback instead of
-claiming Firestore data was retrieved. The dashboard requests only the latest
-10 Firestore readings to reduce read usage.
-When the readings API returns `429`, inspect Firestore usage/quotas in the
-Google Cloud Console; the dashboard backs off before retrying.
+Configure the Wi-Fi credentials and backend API URL in the ESP32 firmware. Upload the code and open the Serial Monitor to check sensor readings and communication status.
 
-## Temporary in-memory demo fallback
+**Security Note:** Never upload Firebase service-account keys, private keys, passwords, API secrets, or `.env` files to GitHub.
 
-After a valid authenticated `POST /api/sensor-data`, the backend keeps the
-latest received payload for each device in a cache bounded to 100 devices.
-This cache contains only recognized sensor payload fields and is lost whenever
-the backend process restarts. It is not a replacement for Firestore.
+## 👨‍💻 Team Members
 
-If Firestore readback fails, either dashboard requests
-`GET /api/sensor-readings/latest?limit=10` with the same `x-device-key`.
-Optional `shipmentId` and `deviceId` filters are supported. The response is
-`{ success, source: "memory-cache", backendConnected, firestoreReadbackAvailable,
-cacheCapacity, count, latestReading, readings }`; each reading contains
-`deviceId`, `shipmentId`, `serverReceivedAt`, and the actual accepted incoming
-payload under `payload`. An empty cache returns `count: 0`, `latestReading:
-null`, and an empty array; the dashboard displays “Waiting for real sensor
-data.” The fallback dashboard banner explicitly states that Firestore
-readback is unavailable.
+This project was developed by the following team members as part of the Yantravedh-2026 National Hardware Hackathon.
 
-After restarting the backend, let the actual ESP32 send a new POST to
-`/api/sensor-data` so its payload enters this process's memory cache. Do not
-use a made-up test reading for the presentation demo. Then test the fallback
-route using the configured key:
+| Sr. No. | Team Member Name |
+|---|---|
+| 1 | **Sahil Sali** |
+| 2 | **Shubhum Nimse** |
+| 3 | **Shivprasad Wayker** |
 
-```powershell
-$secureKey = Read-Host 'Device API key' -AsSecureString
-$plainKey = [System.Net.NetworkCredential]::new('', $secureKey).Password
-$headers = @{ 'x-device-key' = $plainKey }
-Invoke-RestMethod -Uri 'http://localhost:3000/api/sensor-readings/latest?limit=10&shipmentId=SHIP001&deviceId=TS-ESP32-001' -Headers $headers
-Remove-Variable plainKey, secureKey, headers
-```
+## 🌟 My Contributions – Sahil Sali
 
-An empty result means no valid ESP32 POST has reached this backend process
-since its last restart. A successful memory-cache response does not mean
-Firestore readback is fixed; check the sanitized `Failed to retrieve sensor
-readings` server log separately.
+**Role: Team Leader**
 
-The existing Firestore route remains `GET /api/sensor-readings`. Its
-server-side error log includes sanitized Firestore error code/message details;
-the browser receives only a safe error response. To open the standalone
-Downloads dashboard without `file://` CORS restrictions, serve that directory
-over HTTP (for example `python -m http.server 8080`), set
-`CORS_ORIGINS=http://localhost:8080` in `.env`, restart the backend, then open
-<http://localhost:8080/>. The Express-served dashboard is at
-<http://localhost:3000/>.
+- Served as the Team Leader and coordinated project activities.
+- Managed team responsibilities and collaboration.
+- Contributed to hardware and software integration.
+- Worked on ESP32 and sensor integration.
+- Contributed to backend and Firebase integration.
+- Participated in project development, testing, and troubleshooting.
+- Presented the project and explained its working to the judges.
 
-## API tests
+## 📌 Project Information
 
-Test health and database connectivity from PowerShell:
+- **Project Name:** TransitShield AI
+- **Event:** Yantravedh-2026 National Hardware Hackathon
+- **Category:** Supply Chain & Asset Telemetry
+- **Domain:** Internet of Things (IoT)
+- **College:** Amrutvahini College of Engineering, Sangamner
+- **Department:** Electronics and Telecommunication Engineering
 
-```powershell
-Invoke-RestMethod -Uri http://localhost:3000/health
-```
+## 🙏 Acknowledgements
 
-Create a payload in the PowerShell session. Null is used for any sensor value
-that is not available; the service will not replace it with a fabricated zero:
+We sincerely thank the organizers, mentors, judges, faculty members, and everyone who supported us during the development of TransitShield AI.
 
-```powershell
-$payload = @'
-{
-  "shipmentId": "SHP-2026-9041",
-  "deviceId": "ESP32-01",
-  "temperature": 5.4,
-  "insideTemperature": 5.4,
-  "outsideTemperature": 23.1,
-  "humidity": 54.2,
-  "shockDetected": false,
-  "accelerationX": 0.02,
-  "accelerationY": -0.01,
-  "accelerationZ": 9.79,
-  "shockMagnitude": 0.03,
-  "latitude": 12.9716,
-  "longitude": 77.5946,
-  "deviceTimestamp": "2026-10-28T17:20:00Z",
-  "alertStatus": "NORMAL"
-}
-'@
-```
+Their guidance, support, and valuable feedback helped us improve our technical knowledge, teamwork, problem-solving, and presentation skills.
 
-When `DEVICE_API_KEY` is set, include it in the request header. Do not paste
-the real key into a committed script:
+---
 
-```powershell
-$headers = @{ "x-device-key" = "YOUR_DEVICE_API_KEY" }
-Invoke-RestMethod -Uri http://localhost:3000/api/sensor-data `
-  -Method Post -Headers $headers -ContentType "application/json" -Body $payload
-```
+⭐ **If you find this project interesting, consider giving this repository a star!**
 
-If `DEVICE_API_KEY` is intentionally unset for an isolated local test, omit
-`-Headers $headers`. A successful response is returned only after Firestore
-confirms the write:
-
-```json
-{
-  "success": true,
-  "message": "Sensor reading saved",
-  "id": "Firestore-generated-document-id",
-  "shipmentId": "SHP-2026-9041",
-  "deviceId": "ESP32-01",
-  "firestoreSaved": true
-}
-```
-
-Get the latest records (the dashboard uses this same endpoint):
-
-```powershell
-Invoke-RestMethod -Uri "http://localhost:3000/api/sensor-readings?limit=50" `
-  -Headers $headers
-```
-
-`limit` must be from 1 to 100. Optional `shipmentId` and `deviceId` query
-parameters filter the returned recent page. The dashboard reads up to 100
-recent records before applying those filters. Missing/invalid identifiers and
-invalid non-null numeric values return `400`; a wrong configured key returns
-`401`; Firestore read/write failures return a non-success status and do not
-claim a successful save.
-
-## ESP32 on the same network
-
-1. Connect the laptop running the API and the ESP32 to the same Wi-Fi/LAN.
-2. Find the laptop's LAN IPv4 address with `ipconfig` (the active Wi-Fi
-   adapter's IPv4 address, not `127.0.0.1`).
-3. Allow inbound TCP port `3000` through the laptop firewall for the private
-   network, if prompted or required.
-4. Configure the firmware's POST URL as
-   `http://<LAPTOP_LAN_IP>:3000/api/sensor-data`; send the JSON field names
-   above and set `x-device-key` to the configured device key. The server is
-   bound to `0.0.0.0`; `localhost` on the ESP32 would refer to the ESP32 itself.
-5. Test the URL from a second device on that LAN before debugging sensor
-   wiring. Use HTTPS and a restricted network for deployments beyond a
-   controlled local demo.
-
-## Dashboard behavior
-
-The dashboard at `/` shows the latest real Firestore record, sensor
-availability, 2–8 °C temperature excursions, shock state and magnitude,
-coordinates with a map link for valid GPS values, device timestamp, overall
-status, and recent history. A missing inside temperature is `SENSOR ERROR`;
-an excursion or detected shock is `ALERT`. Missing readings are labeled
-`Sensor unavailable`, distinct from actual numeric readings including zero.
-
-## Deployment
-
-Deploy `server.js` and `public/` to a Node.js 22 service. Configure
-`PORT` (if required by the platform), `FIREBASE_PROJECT_ID`, `DEVICE_API_KEY`,
-and the platform's supported Firebase credentials mechanism in the service's
-secret/environment settings. Prefer workload identity/Application Default
-Credentials or a managed secret store. Grant the runtime identity only the
-Firestore permissions it needs. Do not deploy a service-account JSON file in
-the repository or frontend. Expose the backend over HTTPS, restrict allowed
-origins and network access appropriately, and implement user-level dashboard
-authentication before exposing readings to public users.
+**TransitShield AI – Making Pharmaceutical Transportation Smarter and Safer.**
